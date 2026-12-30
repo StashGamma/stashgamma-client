@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "stashgamma": {
+      "type": "http",
+      "url": "https://www.stashgamma.com/api/dataapi/mcp",
+      "headers": {
+        "X-Api-Key": "${STASHGAMMA_API_KEY}"
+      }
+    }
+  }
+}

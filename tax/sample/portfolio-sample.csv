@@ -1,0 +1,9 @@
+symbol,quantity,avgCost,side,notes
+AAPL,40,232.15,Long,Sample position - not real
+MSFT,15,418.40,Long,Sample position - not real
+NVDA,50,181.40,Long,Sample position - not real
+AMZN,30,214.75,Long,Sample position - not real
+SPY,20,612.30,Long,Sample position - not real
+QQQ,12,548.90,Long,Sample position - not real
+XLE,25,86.20,Long,Sample position - not real
+TSLA,10,441.00,Short,Sample position - not real

@@ -1,0 +1,100 @@
+StashGamma client tour. Local demo server, SYNTHETIC data: nothing here is a real price.
+
+==============================================================================
+1. REST: daily bars   GET /eod/QQQ?from=2026-12-01&to=2026-12-28
+==============================================================================
+QQQ daily 2026-12-01 -> 2026-12-28: 19 bars
+      date        open        high         low       close      volume
+2026-12-21        57.5       57.52       56.36       56.57     2454212
+2026-12-22       56.56       56.63       56.03       56.18     1865846
+2026-12-23       56.32       56.54       55.94       56.11     1617636
+2026-12-24       55.98       56.81       55.64       56.57     1283802
+2026-12-28       56.48       56.61       56.29        56.4     2707284
+
+quota left: 299/h  799/day  3999/wk  (free plan)
+
+==============================================================================
+2. REST: weekly candles   interval=weekly (start/end/days show partial edge weeks)
+==============================================================================
+QQQ weekly 2026-11-02 -> 2026-12-28: 9 bars
+      date        open        high         low       close      volume       start         end        days
+2026-11-02       64.45       66.35       63.91        66.1    12440818  2026-11-02  2026-11-06           5
+2026-11-09       65.78       66.21       62.68       62.91    10985007  2026-11-09  2026-11-13           5
+2026-11-16       63.08       63.54        61.3        61.8    10926924  2026-11-16  2026-11-20           5
+2026-11-23       61.55        63.3       61.51       62.34    11518842  2026-11-23  2026-11-27           5
+2026-11-30       62.28       62.45       59.67       59.78    12587724  2026-11-30  2026-12-04           5
+2026-12-07        59.7       59.79       56.65       56.72    10597113  2026-12-07  2026-12-11           5
+2026-12-14       56.66       58.07       55.99       57.41    10654406  2026-12-14  2026-12-18           5
+2026-12-21        57.5       57.52       55.64       56.57     7221496  2026-12-21  2026-12-24           4
+2026-12-28       56.48       56.61       56.29        56.4     2707284  2026-12-28  2026-12-28           1
+
+quota left: 298/h  798/day  3998/wk  (free plan)
+
+==============================================================================
+3. REST: raw vs dividend-adjusted   adjusted=true
+==============================================================================
+first close  raw 94.66   adjusted 81.1149   basis='dividend-adjusted'  dividends_applied=68
+(volume is never adjusted; the response always says which basis you got)
+
+==============================================================================
+4. REST: errors become typed exceptions
+==============================================================================
+unknown symbol   -> NotFoundError: No EOD data for symbol ZZZZ
+from after to    -> BadRequestError: from must not be after to
+bad key          -> AuthError: Invalid or missing API key
+
+==============================================================================
+5. REST: 429 rate limit (Retry-After is honoured, capped by max_wait)
+==============================================================================
+The demo server answers 429 (Retry-After: 1) to its first two RATELIMIT requests.
+max_retries=0 -> RateLimitError, retry_after=1s: Rate limit exceeded for the hour window (301/300). Try again in 1s.
+default client (max_retries=2): second 429 arrives, it waits 1s, retries, succeeds...
+got 19 bars after backing off
+
+==============================================================================
+6. MCP: handshake + the real tool menu (works without a key)
+==============================================================================
+server: stashgamma-demo   protocol 2025-03-26
+  analyze_options_trade      read-only
+  get_options_trade_menu     read-only
+  get_portfolio_positions    read-only
+  add_portfolio_position     WRITES
+  import_portfolio_csv       WRITES+DESTRUCTIVE
+  remove_portfolio_position  WRITES+DESTRUCTIVE
+  clear_portfolio            WRITES+DESTRUCTIVE
+  get_eod_data               read-only
+  get_latest_quote           read-only
+  get_api_usage              read-only
+(this is the live server's own list, captured 2026-12-29: 10 tools, 6 read-only)
+
+==============================================================================
+7. MCP: call tools   get_eod_data, get_latest_quote, get_api_usage
+==============================================================================
+get_eod_data  NVDA monthly -> 6 bars, last 2026-12 close 267.96
+get_latest_quote NVDA -> 2026-12-28 close 267.96 (-0.68%)
+get_api_usage -> plan free, remaining {'hour': 289, 'day': 789, 'week': 3989}
+
+==============================================================================
+8. MCP: write tools are blocked unless you opt in
+==============================================================================
+WriteToolBlocked: clear_portfolio changes your StashGamma portfolio and is blocked by default. Pass allow_writes=True if you really mean it.
+
+==============================================================================
+9. Tax Center: preflight a 1099-B CSV offline (nothing is uploaded or saved)
+==============================================================================
+file: tax\sample\tax-1099b-sample.csv
+
+Box    Rows       Proceeds     Cost basis    Adjustments      Gain/loss
+-----------------------------------------------------------------------
+A        33    447,724.90     446,587.82         284.80       1,421.88
+D         2      9,108.30       9,045.70           0.00          62.60
+-----------------------------------------------------------------------
+All      35    456,833.20     455,633.52         284.80       1,484.48
+
+Rows your broker flagged as wash sales: 1
+
+No row-level problems found.
+
+Preflight only: arithmetic on the rows in your file, not tax advice and not a Form 8949. The StashGamma Tax Center combines files and exports in your browser.
+
+That was every component. Next: README.md, mcp/ (Claude Desktop/Code/Cursor), tax/README.md (upload steps).

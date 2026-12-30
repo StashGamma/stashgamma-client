@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stashgamma-client"
+version = "0.1.0"
+description = "Python client, CLI and runnable demos for the StashGamma EOD Data API, its MCP server, and the 1099-B Tax Center."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["requests>=2.31"]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0"]
+dev = ["pytest>=8", "pandas>=2.0"]
+
+[project.scripts]
+stashgamma = "stashgamma.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+stashgamma = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["live: calls the real StashGamma service (set STASHGAMMA_LIVE=1)"]

@@ -1,0 +1,382 @@
+{
+  "_note": "Snapshot of tools/list from https://www.stashgamma.com/api/dataapi/mcp (server stashgamma-dataapi 1.3.1), captured 2026-12-29 without an API key. The demo server lists these 10 tools but only runs the three data tools. The live list can change: run `python -m stashgamma mcp tools` for the current one.",
+  "server": "stashgamma-dataapi 1.3.1",
+  "captured": "2026-12-29",
+  "tools": [
+    {
+      "name": "analyze_options_trade",
+      "title": "Analyze a QQQ options trade",
+      "description": "Enter a QQQ options trade (1–4 legs, one expiration) and get its profitability analysis: payoff at expiration with breakevens and max profit/loss, market-implied probability of profit from chain IV, a 20-year empirical distribution matched to today's volatility regime (win rate, expected value with a bootstrap confidence interval, profit factor, year consistency, drift-vs-edge), and a FAVORABLE / MARGINAL / UNFAVORABLE verdict with confidence. Analysis only — nothing is traded, and this is educational output, not investment advice. Use get_options_trade_menu first to see valid expirations/strikes.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "legs": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "BUY",
+                    "SELL"
+                  ]
+                },
+                "optionType": {
+                  "type": "string",
+                  "enum": [
+                    "CALL",
+                    "PUT"
+                  ]
+                },
+                "strike": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "expiration": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD, must exist in the latest chain"
+                },
+                "quantity": {
+                  "description": "contracts, default 1",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "price": {
+                  "description": "your fill; omit to use chain bid (sell) / ask (buy)",
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "action",
+                "optionType",
+                "strike",
+                "expiration"
+              ]
+            }
+          }
+        },
+        "required": [
+          "legs"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_options_trade_menu",
+      "title": "List QQQ expirations and strikes for the trade analyzer",
+      "description": "Expirations (with days-to-expiry) and strikes available in the latest QQQ chain snapshot, plus the snapshot time. Free; call before analyze_options_trade.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_portfolio_positions",
+      "title": "List my portfolio positions",
+      "description": "List the positions saved in this account's StashGamma portfolio: symbol, side (Long/Short), quantity, average cost, cost basis and notes. Positions are private to the account that owns this API key. Counts as one request.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "portfolio": {
+            "description": "Named portfolio (default \"default\"). Lowercase letters, digits, \"-\" or \"_\".",
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "add_portfolio_position",
+      "title": "Add or update a portfolio position",
+      "description": "Add a position to this account's portfolio, or update an existing one for the same symbol and side. mode \"replace\" (default) overwrites the lot; mode \"add\" merges the new shares into the existing lot with a quantity-weighted average cost. Counts as one request.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "Ticker symbol, e.g. AAPL, BRK.B"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Number of shares/contracts (positive)"
+          },
+          "avg_cost": {
+            "description": "Average cost per share (default 0)",
+            "type": "number"
+          },
+          "side": {
+            "description": "Long (default) or Short",
+            "type": "string",
+            "enum": [
+              "Long",
+              "Short"
+            ]
+          },
+          "notes": {
+            "description": "Free-text note, max 240 chars",
+            "type": "string"
+          },
+          "mode": {
+            "description": "replace (default) or add (merge lots)",
+            "type": "string",
+            "enum": [
+              "replace",
+              "add"
+            ]
+          },
+          "portfolio": {
+            "description": "Named portfolio (default \"default\"). Lowercase letters, digits, \"-\" or \"_\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "quantity"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "import_portfolio_csv",
+      "title": "Import positions from CSV",
+      "description": "Bulk-load positions from CSV text. Header-driven: columns symbol, quantity (or qty/shares), avg_cost (or cost/price), optional side (Long/Short) and notes; PortfolioHub's \"symbol,quantity,avgCost,side\" export works as-is. Rows for the same symbol+side are merged with a weighted average cost. mode \"merge\" (default) keeps positions not in the file; \"replace\" makes the file the whole portfolio. Counts as one request.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "CSV text (UTF-8), max 2MB / 2000 rows"
+          },
+          "mode": {
+            "description": "merge (default) or replace",
+            "type": "string",
+            "enum": [
+              "merge",
+              "replace"
+            ]
+          },
+          "portfolio": {
+            "description": "Named portfolio (default \"default\"). Lowercase letters, digits, \"-\" or \"_\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "csv"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "remove_portfolio_position",
+      "title": "Remove a portfolio position",
+      "description": "Delete one position (symbol + side) from this account's portfolio. Counts as one request.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "Ticker symbol"
+          },
+          "side": {
+            "description": "Long (default) or Short",
+            "type": "string",
+            "enum": [
+              "Long",
+              "Short"
+            ]
+          },
+          "portfolio": {
+            "description": "Named portfolio (default \"default\"). Lowercase letters, digits, \"-\" or \"_\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "clear_portfolio",
+      "title": "Clear a portfolio",
+      "description": "Delete EVERY position in the named portfolio (default \"default\") for this account. Irreversible — confirm with the user first. Counts as one request.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "portfolio": {
+            "description": "Named portfolio (default \"default\"). Lowercase letters, digits, \"-\" or \"_\".",
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean",
+            "const": true,
+            "description": "Must be true — guards against accidental calls"
+          }
+        },
+        "required": [
+          "confirm"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_eod_data",
+      "title": "Get EOD price history",
+      "description": "Fetch EOD OHLCV bars for a stock symbol from StashGamma's Developer Data API. Defaults to daily bars over the trailing 30 days if from/to are omitted. Set interval to weekly, monthly, quarterly or yearly for aggregated candles (open of the first day, close of the last day, running high/low, summed volume); aggregated bars carry start/end/days so a partial edge period is visible. When from is omitted the default window follows the interval: 1 year for weekly, 5 years for monthly, 15 years for quarterly and yearly. Prices are raw (split-adjusted, not dividend-adjusted) unless adjusted is true; adjusted responses say so in price_basis.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "Ticker symbol, e.g. AAPL, BRK.A"
+          },
+          "from": {
+            "description": "Start date YYYY-MM-DD (default: 30 days before \"to\" for daily; 1y weekly, 5y monthly, 15y quarterly/yearly)",
+            "type": "string"
+          },
+          "to": {
+            "description": "End date YYYY-MM-DD (defaults to today)",
+            "type": "string"
+          },
+          "interval": {
+            "description": "Candle granularity (default daily). Weekly bars are keyed by the Monday of the week, monthly as YYYY-MM, quarterly as YYYY-Qn, yearly as YYYY.",
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "quarterly",
+              "yearly"
+            ]
+          },
+          "adjusted": {
+            "description": "true = dividend-adjusted prices (volume unchanged); false or omitted = raw prices (default).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "symbol"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_latest_quote",
+      "title": "Get latest EOD quote",
+      "description": "Most recent daily EOD bar for a stock symbol (date, open, high, low, close, volume) plus the change vs the previous close. End-of-day data, not a real-time price.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "Ticker symbol, e.g. AAPL, BRK.A"
+          }
+        },
+        "required": [
+          "symbol"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_api_usage",
+      "title": "Check API quota",
+      "description": "Current plan, request counts, and limits for this API key across the hour/day/week windows. Does not count against the quota.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

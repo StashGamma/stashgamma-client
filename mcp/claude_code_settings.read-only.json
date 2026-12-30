@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__stashgamma__add_portfolio_position",
+      "mcp__stashgamma__import_portfolio_csv",
+      "mcp__stashgamma__remove_portfolio_position",
+      "mcp__stashgamma__clear_portfolio"
+    ]
+  }
+}
