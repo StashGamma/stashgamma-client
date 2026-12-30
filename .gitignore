@@ -10,3 +10,6 @@ build/
 # Terms 7.5: API output may be kept up to 120 days. Do not commit downloaded data.
 data-out/
 *.sgtax
+# walkthrough output can hold screenshots/exports of a REAL file if you ran it with --file
+tax/walkthrough-out/
+walkthrough-out/

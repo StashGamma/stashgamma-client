@@ -154,4 +154,4 @@ tests/            offline suite + live keyless contract test
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Sample 1099-B files are fictional and marked as such.
+MIT, see [LICENSE](LICENSE). That covers this code only: the StashGamma service, its data and its [Terms](https://www.stashgamma.com/terms) are separate. Sample 1099-B files are fictional and marked as such.

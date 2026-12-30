@@ -21,7 +21,7 @@ from typing import Any
 
 import requests
 
-from .client import mask_key
+from .client import check_endpoint, mask_key
 from .errors import McpError, McpToolError, ServerError, WriteToolBlocked, AuthError
 
 DEFAULT_MCP_URL = "https://www.stashgamma.com/api/dataapi/mcp"
@@ -36,11 +36,13 @@ class McpClient:
         timeout: float = 20.0,
         allow_writes: bool = False,
         session: requests.Session | None = None,
+        allow_custom_host: bool = False,
     ):
         self.api_key = api_key or os.environ.get("STASHGAMMA_API_KEY")
         self.url = url or os.environ.get("STASHGAMMA_MCP_URL") or DEFAULT_MCP_URL
         self.timeout = timeout
         self.allow_writes = allow_writes
+        self.allow_custom_host = allow_custom_host
         self.server_info: dict[str, Any] = {}
         self.instructions: str = ""
         self.demo = False
@@ -121,10 +123,13 @@ class McpClient:
         return h
 
     def _post(self, payload: dict[str, Any]) -> requests.Response:
+        check_endpoint(self.url, self.api_key, self.allow_custom_host)
         try:
-            resp = self._session.post(self.url, json=payload, headers=self._headers(), timeout=self.timeout)
+            resp = self._session.post(self.url, json=payload, headers=self._headers(), timeout=self.timeout, allow_redirects=False)
         except requests.RequestException as exc:
             raise ServerError(f"Network error calling {self.url}: {exc.__class__.__name__}") from exc
+        if 300 <= resp.status_code < 400:
+            raise ServerError(f"Unexpected redirect (HTTP {resp.status_code}); not following it, to keep the API key on {self.url}")
         self.demo = self.demo or resp.headers.get("X-StashGamma-Demo") == "synthetic"
         return resp
 

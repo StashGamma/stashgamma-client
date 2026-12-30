@@ -9,7 +9,7 @@
 // downloads land in --out on your disk. The script never talks to StashGamma's API and never sends the file
 // anywhere itself; the page's own copy says files are not uploaded. Watch the network tab to check that yourself.
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync, mkdtempSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,6 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 
 const SITE = arg("site", "https://www.stashgamma.com").replace(/\/$/, "");
 const FILE = resolve(arg("file", join(here, "sample", "tax-1099b-sample.csv")));
 const OUT = resolve(arg("out", join(here, "walkthrough-out")));
-const PORT = Number(arg("port", 9333));
 const CHROME = arg("chrome", [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
@@ -30,14 +29,16 @@ if (!existsSync(FILE)) { console.error(`No such file: ${FILE}`); process.exit(2)
 mkdirSync(OUT, { recursive: true });
 
 const profile = mkdtempSync(join(tmpdir(), "sg-walkthrough-"));
-const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--headless=new",
+const chrome = spawn(CHROME, ["--remote-debugging-port=0", `--user-data-dir=${profile}`, "--headless=new",
   "--disable-gpu", "--no-first-run", "--window-size=1280,1000", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function connect() {
-  for (let i = 0; i < 60; i++) {
+  // Port 0 = Chrome picks a free port and records it in DevToolsActivePort inside OUR temporary profile.
+  for (let i = 0; i < 80; i++) {
     try {
-      const pages = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
+      const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
       const page = pages.find((p) => p.type === "page");
       if (page) return page.webSocketDebuggerUrl;
     } catch { /* chrome still starting */ }

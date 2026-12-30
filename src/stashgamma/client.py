@@ -15,7 +15,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import requests
 
@@ -31,6 +31,29 @@ from .errors import (
 DEFAULT_BASE_URL = "https://www.stashgamma.com/api/dataapi/v1"
 INTERVALS = ("daily", "weekly", "monthly", "quarterly", "yearly")
 _SYMBOL_RE = re.compile(r"^[A-Za-z0-9.\-^]{1,12}$")
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+OFFICIAL_HOSTS = {"www.stashgamma.com", "stashgamma.com"}
+
+
+def check_endpoint(url: str, api_key: str | None, allow_custom_host: bool = False) -> None:
+    """Refuse to send an API key somewhere it should not go.
+
+    - Plain http:// is only allowed to this computer (the demo server). Anywhere else the key would cross the
+      network in clear text.
+    - A real key only goes to stashgamma.com or this computer. Pointing STASHGAMMA_BASE_URL at another host
+      (a typo, a poisoned .env, a malicious script) would otherwise hand your key to that host. Intentional
+      proxies/staging hosts: pass allow_custom_host=True or set STASHGAMMA_ALLOW_CUSTOM_HOST=1.
+    No key, no check: keyless MCP discovery may use any https host.
+    """
+    host = (urlparse(url).hostname or "").lower()
+    loopback = host in _LOOPBACK_HOSTS
+    if urlparse(url).scheme != "https" and not loopback:
+        raise StashGammaError(f"Refusing to use {url!r}: plain http would send the key in clear text. Use https.")
+    if api_key and not (loopback or host in OFFICIAL_HOSTS or allow_custom_host or os.environ.get("STASHGAMMA_ALLOW_CUSTOM_HOST") == "1"):
+        raise StashGammaError(
+            f"Refusing to send your API key to {host!r}, which is not stashgamma.com or this computer. "
+            "If that host is yours on purpose, pass allow_custom_host=True or set STASHGAMMA_ALLOW_CUSTOM_HOST=1."
+        )
 
 
 def mask_key(key: str | None) -> str:
@@ -90,6 +113,7 @@ class StashGammaClient:
         max_wait: float = 30.0,
         session: requests.Session | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        allow_custom_host: bool = False,
     ):
         self.api_key = api_key or os.environ.get("STASHGAMMA_API_KEY")
         self.base_url = (base_url or os.environ.get("STASHGAMMA_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
@@ -98,6 +122,7 @@ class StashGammaClient:
         self.max_wait = max_wait
         self._session = session or requests.Session()
         self._sleep = sleep
+        self.allow_custom_host = allow_custom_host
         self.last_rate_limit: dict[str, Any] = {}
 
     def __repr__(self) -> str:
@@ -126,6 +151,7 @@ class StashGammaClient:
         if interval not in INTERVALS:
             raise BadRequestError(f"interval must be one of {', '.join(INTERVALS)}")
 
+        check_endpoint(self.base_url, self.api_key, self.allow_custom_host)
         params: dict[str, str] = {}
         if date_from:
             params["from"] = date_from
@@ -158,11 +184,13 @@ class StashGammaClient:
         attempt = 0
         while True:
             try:
-                resp = self._session.get(url, params=params, headers=headers, timeout=self.timeout)
+                resp = self._session.get(url, params=params, headers=headers, timeout=self.timeout, allow_redirects=False)
             except requests.RequestException as exc:
                 raise ServerError(f"Network error calling {url}: {exc.__class__.__name__}") from exc
 
             self.last_rate_limit = parse_rate_limit(resp.headers)
+            if 300 <= resp.status_code < 400:  # never follow: requests would forward X-Api-Key to the new host
+                raise ServerError(f"Unexpected redirect (HTTP {resp.status_code}); not following it, to keep the API key on {self.base_url}")
             if resp.status_code == 429:
                 retry_after = _int(resp.headers.get("Retry-After"), 5)
                 if attempt < self.max_retries and retry_after <= self.max_wait:

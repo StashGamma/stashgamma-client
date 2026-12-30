@@ -100,3 +100,31 @@ def test_parse_body_accepts_json_and_single_event_sse():
 
 def test_get_on_the_endpoint_is_405(srv):
     assert requests.get(srv.mcp_url, timeout=5).status_code == 405
+
+
+def test_mcp_key_is_never_sent_to_a_foreign_host_or_over_http():
+    from stashgamma import StashGammaError
+
+    class NoNet(requests.Session):
+        def post(self, *a, **k):
+            raise AssertionError("request should have been refused")
+
+    key = "sg_live_" + "k" * 24
+    with pytest.raises(StashGammaError, match="not stashgamma.com"):
+        McpClient(key, url="https://evil.example/mcp", session=NoNet()).list_tools()
+    with pytest.raises(StashGammaError, match="clear text"):
+        McpClient(key, url="http://www.stashgamma.com/api/dataapi/mcp", session=NoNet()).list_tools()
+
+
+def test_mcp_does_not_follow_redirects():
+    from stashgamma import ServerError
+
+    class Redirecting(requests.Session):
+        def post(self, url, **kw):
+            assert kw.get("allow_redirects") is False
+            r = requests.Response()
+            r.status_code = 307
+            return r
+
+    with pytest.raises(ServerError, match="redirect"):
+        McpClient("sg_live_" + "k" * 24, session=Redirecting()).initialize()

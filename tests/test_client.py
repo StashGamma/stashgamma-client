@@ -130,3 +130,77 @@ def test_to_dataframe(rest):
     df = rest.eod("QQQ", "2026-12-01", "2026-12-28").to_dataframe()
     assert isinstance(df, pd.DataFrame) and list(df.columns[:4]) == ["open", "high", "low", "close"]
     assert df.index.name == "date"
+
+
+# ------------------------------------------------------------------ key-safety guards
+class _NoNetwork(requests.Session):
+    """Fails the test if the client tries to send anything."""
+
+    def get(self, *a, **k):
+        raise AssertionError("the client tried to make a request it should have refused")
+
+    post = get
+
+
+KEY = "sg_live_" + "k" * 24
+
+
+def test_real_key_is_never_sent_to_a_foreign_host():
+    from stashgamma import StashGammaError
+
+    c = StashGammaClient(KEY, base_url="https://evil.example/api/dataapi/v1", session=_NoNetwork())
+    with pytest.raises(StashGammaError, match="not stashgamma.com"):
+        c.eod("QQQ")
+
+
+def test_env_override_cannot_redirect_the_key_silently(monkeypatch):
+    from stashgamma import StashGammaError
+
+    monkeypatch.setenv("STASHGAMMA_API_KEY", KEY)
+    monkeypatch.setenv("STASHGAMMA_BASE_URL", "https://attacker.example/v1")
+    with pytest.raises(StashGammaError, match="not stashgamma.com"):
+        StashGammaClient(session=_NoNetwork()).eod("QQQ")
+
+
+def test_plain_http_is_refused_except_to_this_computer():
+    from stashgamma import StashGammaError
+
+    with pytest.raises(StashGammaError, match="clear text"):
+        StashGammaClient(KEY, base_url="http://www.stashgamma.com/api/dataapi/v1", session=_NoNetwork()).eod("QQQ")
+
+
+def test_custom_host_is_allowed_when_explicit():
+    class Boom(requests.Session):
+        def get(self, *a, **k):
+            raise requests.ConnectionError("expected: the guard let it through")
+
+    from stashgamma import ServerError
+
+    c = StashGammaClient(KEY, base_url="https://proxy.example/v1", session=Boom(), allow_custom_host=True)
+    with pytest.raises(ServerError, match="Network error"):
+        c.eod("QQQ")
+
+
+def test_redirects_are_not_followed_so_the_key_stays_put():
+    from stashgamma import ServerError
+
+    class Redirecting(requests.Session):
+        calls = 0
+
+        def get(self, url, **kw):
+            Redirecting.calls += 1
+            assert kw.get("allow_redirects") is False
+            r = requests.Response()
+            r.status_code = 302
+            r.headers["Location"] = "https://elsewhere.example/steal"
+            return r
+
+    with pytest.raises(ServerError, match="redirect"):
+        StashGammaClient(KEY, session=Redirecting()).eod("QQQ")
+    assert Redirecting.calls == 1
+
+
+def test_keyless_discovery_still_works_on_any_https_host():
+    from stashgamma.client import check_endpoint
+
+    check_endpoint("https://any.example/mcp", None)  # no key, nothing to protect: must not raise
